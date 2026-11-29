@@ -128,6 +128,15 @@ internal static class Passages
 			"16/11/2026, k3d, a local-path volume with 200 dense records, a BM25 collection and explicit sparse vectors written by VecturaDB " +
 			"1.0.0-preview.9, also on data of Chroma 1.5.9, then opened by VecturaDB 1.0.0-preview.10.post1: the records intact, the BM25 and " +
 			"sparse searches with the same results, new records written and found; two runs with the same outcome."),
+		new(Products.Chroma, "1.5.9", Products.VecturaDB, "1.0.0-preview.11",
+			"29/11/2026, k3d, a local-path volume opened by Chroma 1.5.9 with 200 dense records, then by VecturaDB 1.0.0-preview.11: the dense " +
+			"records intact, with the same ids and results, the three records at distance 0 of the query in the order of their ids; BM25 and " +
+			"sparse vectors written and searched; Chroma 1.5.9 opened the data again after migration 00020 of 1.0.0-preview.11; two runs " +
+			"with the same outcome, the same as with 1.0.0-preview.10.post1."),
+		new(Products.VecturaDB, "1.0.0-preview.10.post1", Products.VecturaDB, "1.0.0-preview.11",
+			"29/11/2026, k3d, a local-path volume with 200 dense records, a BM25 collection and explicit sparse vectors written by VecturaDB " +
+			"1.0.0-preview.10.post1, also on data of Chroma 1.5.9, then opened by VecturaDB 1.0.0-preview.11: the records intact, the BM25 and " +
+			"sparse searches with the same results, new records written and found; two runs with the same outcome."),
 		new(Products.VecturaDB, "1.0.0-preview.2", Products.VecturaDB, "1.0.0-preview.3",
 			"25/10/2026, k3d, a local-path volume with 200 dense records, a BM25 collection and explicit sparse vectors written by VecturaDB " +
 			"1.0.0-preview.2, also on data of Chroma 1.5.9, then opened by VecturaDB 1.0.0-preview.3: the records intact, the BM25 and sparse " +
