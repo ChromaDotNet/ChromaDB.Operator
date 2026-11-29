@@ -4,7 +4,7 @@ A Kubernetes operator for [Chroma](https://www.trychroma.com/), written in .NET.
 kubectl apply -f https://github.com/ChromaDotNet/ChromaDB.Operator/releases/latest/download/chroma-operator.yaml
 ```
 
-**In 0.1.5.** A Chroma 1.5.9, and a VecturaDB 1.0.0-preview.9, can now be updated to [VecturaDB 1.0.0-preview.10.post1](https://github.com/VecturaDB/VecturaDB/releases/tag/v1.0.0-preview.10.post1), the latest release, along two new passages tried on a volume first. The same passage from Chroma 1.5.9 brings back to 1.0.0-preview.10.post1 a VecturaDB that went back to Chroma 1.5.9. The earlier previews of VecturaDB have no passage to 1.0.0-preview.10.post1, so the operator refuses it on their data and keeps the running server.
+**In 0.1.6.** A Chroma 1.5.9, and a VecturaDB 1.0.0-preview.10.post1, can now be updated to [VecturaDB 1.0.0-preview.11](https://github.com/VecturaDB/VecturaDB/releases/tag/v1.0.0-preview.11), the latest release, along two new passages tried on a volume first. 1.0.0-preview.11 adds a column to the database at its first start (migration 00020); Chroma 1.5.9 still opens the data after it. The same passage from Chroma 1.5.9 brings back to 1.0.0-preview.11 a VecturaDB that went back to Chroma 1.5.9. The earlier previews of VecturaDB have no passage to 1.0.0-preview.11, so the operator refuses it on their data and keeps the running server.
 
 **Single-node Chroma.** One resource `Chroma` gives a server with its PersistentVolumeClaim, its configuration and its Service.
 - The operator keeps the highest version of Chroma that has opened the data, and refuses an older image, since Chroma does not open data migrated by a newer version.
