@@ -220,14 +220,16 @@ internal sealed class TestCluster : IDisposable
 			await Task.Delay(500);
 		}
 		var pod = await PodAsync(name + "-1");
-		var events = (await Api.CoreV1.ListNamespacedEventAsync(Namespace)).Items
-			.OrderBy(e => e.LastTimestamp ?? e.EventTime)
-			.Select(e => $"{e.InvolvedObject.Kind}/{e.InvolvedObject.Name} {e.Reason}: {e.Message}")
-			.TakeLast(15);
 		Assert.Fail($"{name}: {what ?? "condition"} not met in {watch.Elapsed.TotalSeconds:0} s; status {Json(server?.Status)}; " +
-			$"Pod {Json(pod?.Status)}; events:\n{string.Join('\n', events)}");
+			$"Pod {Json(pod?.Status)}; events:\n{await EventsAsync()}");
 		return null!;
 	}
+
+	/// <summary>The last 15 events of the namespace, the oldest first, one per line.</summary>
+	private async Task<string> EventsAsync() => string.Join('\n', (await Api.CoreV1.ListNamespacedEventAsync(Namespace)).Items
+		.OrderBy(e => e.LastTimestamp ?? e.EventTime)
+		.Select(e => $"{e.InvolvedObject.Kind}/{e.InvolvedObject.Name} {e.Reason}: {e.Message}")
+		.TakeLast(15));
 
 	/// <summary>An object as JSON for a failure message: KubernetesJson.Serialize throws on null, and would hide the failure.</summary>
 	private static string Json(object? value) => value is null ? "none" : KubernetesJson.Serialize(value);
@@ -249,15 +251,69 @@ internal sealed class TestCluster : IDisposable
 		}
 	}
 
-	/// <summary>Waits until the object is gone; fails after two minutes.</summary>
+	/// <summary>
+	/// Waits until the object is gone; fails after two minutes with what can keep it: its deletion timestamp, its finalizers and its
+	/// owners, each owner Chroma as it is then, and the events of the namespace. The logs of the operator go into the output of the test:
+	/// a later test can replace its Pods, and their logs with them.
+	/// </summary>
 	public async Task WaitGoneAsync<T>(string name) where T : class, IKubernetesObject<V1ObjectMeta>
 	{
 		var watch = Stopwatch.StartNew();
-		while (await Client.GetAsync<T>(name, Namespace) is not null)
+		T? found;
+		while ((found = await Client.GetAsync<T>(name, Namespace)) is not null)
 		{
 			if (watch.Elapsed > TimeSpan.FromMinutes(2))
-				Assert.Fail($"{typeof(T).Name} {name} still there after {watch.Elapsed.TotalSeconds:0} s");
+			{
+				await WriteOperatorLogsAsync();
+				Assert.Fail($"{typeof(T).Name} {name} still there after {watch.Elapsed.TotalSeconds:0} s; {DeletionState(found.Metadata)}; " +
+					$"owners: {await OwnersAsync(found.Metadata)}; events:\n{await EventsAsync()}");
+			}
 			await Task.Delay(500);
+		}
+	}
+
+	/// <summary>What of the metadata of an object can keep it, or let the garbage collector delete it.</summary>
+	private static string DeletionState(V1ObjectMeta metadata) =>
+		$"uid {metadata.Uid}, deletionTimestamp {Json(metadata.DeletionTimestamp)}, finalizers {Json(metadata.Finalizers)}, " +
+		$"ownerReferences {Json(metadata.OwnerReferences)}";
+
+	/// <summary>Each owner Chroma of an object as it is now: gone, replaced by another with the same name, or its metadata and status.</summary>
+	private async Task<string> OwnersAsync(V1ObjectMeta metadata)
+	{
+		var owners = new List<string>();
+		foreach (var reference in (metadata.OwnerReferences ?? []).Where(r => r.Kind == V1Alpha1Chroma.KindName))
+		{
+			var owner = await GetAsync(reference.Name);
+			owners.Add($"{reference.Kind} {reference.Name}: " + (owner is null ? "gone"
+				: owner.Uid() != reference.Uid ? $"another one, uid {owner.Uid()}"
+				: $"{DeletionState(owner.Metadata)}, status {Json(owner.Status)}"));
+		}
+		return owners.Count == 0 ? "no Chroma" : string.Join("; ", owners);
+	}
+
+	/// <summary>
+	/// The logs of the Pods of the operator, with their timestamps, into the output of the test, and of the container before the last
+	/// restart, if there is one. A log that cannot be read is said, and does not hide the failure.
+	/// </summary>
+	private async Task WriteOperatorLogsAsync()
+	{
+		foreach (var pod in (await Api.CoreV1.ListNamespacedPodAsync(OperatorNamespace, labelSelector: "operator=chroma-operator")).Items)
+		{
+			var restarted = pod.Status?.ContainerStatuses?.Any(c => c.RestartCount > 0) == true;
+			foreach (var previous in restarted ? new[] { true, false } : new[] { false })
+			{
+				TestContext.Out.WriteLine($"log of the operator Pod {pod.Name()}{(previous ? ", before the last restart" : "")}:");
+				try
+				{
+					using var stream = await Api.CoreV1.ReadNamespacedPodLogAsync(pod.Name(), OperatorNamespace, previous: previous, timestamps: true);
+					using var reader = new StreamReader(stream);
+					TestContext.Out.WriteLine(await reader.ReadToEndAsync());
+				}
+				catch (HttpOperationException e)
+				{
+					TestContext.Out.WriteLine($"not read: {e.Response.StatusCode} {e.Response.Content}");
+				}
+			}
 		}
 	}
 
