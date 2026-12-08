@@ -50,14 +50,19 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/k3d" "https://github.com/k3d-io/k3d/releases/download/$K3D_VERSION/k3d-linux-amd64"
           echo "$K3D_SHA256  $RUNNER_TEMP/k3d" | sha256sum -c -
           sudo install -m 0755 "$RUNNER_TEMP/k3d" /usr/local/bin/k3d
-          k3d cluster create chroma-op --kubeconfig-switch-context=false --wait
+          # The garbage collector of Kubernetes logs the objects it processes and deletes at level 2, which k3s sets for its file only:
+          # the step after a failure prints those lines. The controller manager runs inside k3s, which sets the logging of all its
+          # components at once, and refuses a logging flag of the controller manager.
+          k3d cluster create chroma-op --kubeconfig-switch-context=false --wait --k3s-arg "--vmodule=garbagecollector=2@server:0"
           k3d kubeconfig get chroma-op > "$RUNNER_TEMP/kubeconfig"
       - name: End-to-end tests
         run: CHROMA_OPERATOR_KUBECONFIG="$RUNNER_TEMP/kubeconfig" bash build/e2e.sh
-      - name: Logs of the operator
+      - name: Logs of the operator and of the garbage collector
         if: failure()
         run: |
           k() { kubectl --kubeconfig "$RUNNER_TEMP/kubeconfig" --context k3d-chroma-op "$@"; }
           k get pods -A -o wide || true
           k -n chroma-operator-system logs deploy/chroma-operator-operator --all-containers --timestamps --tail=-1 || true
           k -n chroma-operator-system logs deploy/chroma-operator-operator --all-containers --timestamps --tail=-1 --previous || true
+          # The garbage collector deletes the objects a deleted Chroma owns: its lines in the log of k3s, for the whole run.
+          docker logs k3d-chroma-op-server-0 2>&1 | grep -E "garbagecollector|graph_builder|garbage-collector-controller|resource monitors" || true
