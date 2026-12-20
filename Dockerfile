@@ -1,7 +1,7 @@
 # The image of the operator: built with the .NET 11 SDK for the target net10.0, run on the chiseled ASP.NET Core 10 runtime (the probes
 # answer over HTTP), which has no shell and runs as a non-root user.
 # The SDK runs on the machine of the build and publishes for the platform of the image, so that amd64 and arm64 build without emulation.
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0@sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0@sha256:2a660309f71c98a08ed4f643fa97af262918c1ceb692121c05b08ad9b5e36e01 AS build
 ARG TARGETARCH
 WORKDIR /src
 COPY Directory.Build.props ./
